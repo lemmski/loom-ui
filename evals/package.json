@@ -1,0 +1,20 @@
+{
+  "name": "@loom-ui/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@loom-ui/compiler": "0.1.0",
+    "@loom-ui/core": "0.1.0",
+    "@loom-ui/dom": "0.1.0",
+    "@loom-ui/inspect": "0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "eval": "vitest run --root .. evals",
+    "typecheck": "tsc --noEmit"
+  }
+}

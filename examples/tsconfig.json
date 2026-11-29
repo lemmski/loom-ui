@@ -1,0 +1,29 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "preserve",
+    "jsxImportSource": "@loom-ui/dom",
+    "types": ["node", "vite/client"]
+  },
+  "references": [
+    { "path": "../packages/core" },
+    { "path": "../packages/dom" },
+    { "path": "../packages/compiler" },
+    { "path": "../packages/inspect" }
+  ],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "profile-editor/**/*.ts",
+    "profile-editor/**/*.tsx",
+    "data-grid/**/*.ts",
+    "data-grid/**/*.tsx",
+    "async-search/**/*.ts",
+    "async-search/**/*.tsx",
+    "vite.config.ts"
+  ]
+}

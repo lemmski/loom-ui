@@ -1,0 +1,36 @@
+{
+  "name": "loom-ui-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "examples",
+    "benchmarks",
+    "evals"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/core packages/dom packages/compiler packages/inspect",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "examples:dev": "npm --workspace=@loom-ui/examples run dev",
+    "examples:build": "npm --workspace=@loom-ui/examples run build",
+    "bench": "npm --workspace=@loom-ui/benchmarks run bench",
+    "eval": "npm --workspace=@loom-ui/evals run eval"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "happy-dom": "21.0.4",
+    "playwright": "1.65.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

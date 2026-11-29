@@ -1,0 +1,41 @@
+{
+  "name": "@loom-ui/compiler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    }
+  },
+  "dependencies": {
+    "@babel/generator": "7.29.16",
+    "@babel/parser": "7.29.15",
+    "@babel/traverse": "7.29.16",
+    "@babel/types": "7.29.15",
+    "@loom-ui/core": "0.1.0"
+  },
+  "peerDependencies": {
+    "vite": "8.4.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/babel__generator": "7.27.0",
+    "@types/babel__traverse": "7.28.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
+  }
+}

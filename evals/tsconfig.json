@@ -1,0 +1,27 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "preserve",
+    "jsxImportSource": "@loom-ui/dom",
+    "types": ["node"]
+  },
+  "references": [
+    { "path": "../packages/core" },
+    { "path": "../packages/dom" },
+    { "path": "../packages/compiler" },
+    { "path": "../packages/inspect" }
+  ],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "test/**/*.tsx"
+  ],
+  "exclude": [
+    "fixtures/**"
+  ]
+}
