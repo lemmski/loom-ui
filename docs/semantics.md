@@ -126,7 +126,10 @@ export function resource<TSource, TData>(
 ### 1.3 Ownership vs. Mutation Authority
 
 Loom strictly separates **lifecycle ownership** from **mutation authority**:
-- **Ownership (`Owner` scopes)** governs resource lifetime. `createRoot` creates an `Owner` scope (attached as a child of `getOwner()` if one is active, unless detached via `runWithOwner(null, () => createRoot(...))`). Disposing an `Owner` recursively disposes child owners (LIFO), disposes owned effects and `resource` instances, runs registered `onCleanup` callbacks (LIFO), and marks `owner.disposed = true`. Disposal is idempotent.
+- **Ownership (`Owner` scopes)** governs resource lifetime. `createRoot` creates an `Owner` scope (attached as a child of `getOwner()` if one is active, unless detached via `runWithOwner(null, () => createRoot(...))`). Root scopes have `depth = 0`; child scopes have `depth = parent.depth + 1`. Disposing an `Owner` recursively disposes child owners (LIFO), disposes owned effects and `resource` instances, runs registered `onCleanup` callbacks (LIFO), and marks `owner.disposed = true`. Disposal is idempotent.
+- **`currentOwner` inside `effect` vs. `computed`:**
+  - Each `effect(fn)` execution runs inside a dedicated **per-run child `Owner`** (`depth = effectOwnerDepth + 1`; `0` if the effect is unowned), so `getOwner()` is always non-null inside an `effect` body and nested `effect` / `createRoot` / `resource` / `onCleanup` registrations automatically dispose before the next rerun and on effect disposal.
+  - `computed(fn)` always executes with `currentOwner = null` (never inheriting a transient reader's `Owner`), because lazy derivations may be pulled from arbitrary scopes. Calling `onCleanup` inside `computed` emits `LOOM_RUNTIME_NO_OWNER` and is ignored.
 - **Mutation Authority (`Writable<T>` / `Binding<T>`)** is an explicit object capability passed through function parameters or props. Signals are standalone heap values not bound to an owner's lifetime; a child component may receive `Readable<T>` (read-only) or `Writable<T>` / `Binding<T>` (write capability) to parent-owned state without owning the parent's scope.
 - **Unowned `effect` vs. unowned `onCleanup`:**
   - `effect(fn)` called when `getOwner() === null` is permitted and managed manually via its returned `DisposeFn`.
@@ -144,7 +147,8 @@ Plain objects, arrays, maps, sets, and class instances stored in a `signal<T>` a
 
 ### 2.1 Synchronous Writes, Equality & Computed Reads
 
-- `signal.set(next)` checks `equals(prev, next)` (default `Object.is`: `NaN` equals `NaN`; `+0` differs from `-0`). If equal, `set` is a complete no-op.
+- `signal.set(next)` enforces the active-phase write guard (§3.1–§3.2) **before** checking `equals(prev, next)` (default `Object.is`: `NaN` equals `NaN`; `+0` differs from `-0`). If the write is permitted and `equals(prev, next)` returns `true`, `set` is a complete no-op.
+- `signal.update(fn)` and `binding.update(fn)` enforce the write guard **before** invoking `fn(prev)`; `binding.set(next)` enforces the write guard **before** invoking `options.set(next)`. Thus even equal-value writes (`sig.set(sig.peek())`) inside `computed` or synchronous `effect` bodies/cleanups are rejected.
 - Otherwise, `signal` updates its stored value synchronously, increments its version, and marks downstream nodes stale.
 - `signal.get()` and `signal.peek()` immediately return the new value, including inside a `batch()`.
 - `computed.get()` and `computed.peek()` always observe current upstream values synchronously, **including inside an active `batch()`**.
@@ -170,6 +174,10 @@ Loom implements a push-pull state machine (`CLEAN`, `CHECK`, `DIRTY`) with versi
 
 ### 2.4 Flush Timing, Nested Batches & Event Handlers
 
+- **Flush ordering & zombie-child disposal skip:**
+  - Queued terminal observers flush in ascending **`(ownerDepth, creationOrder)`** order (outer/parent `Owner` scopes always execute before descendant scopes, tie-broken by monotonic creation order; unowned effects have `ownerDepth = 0`).
+  - Immediately before executing each queued observer, the scheduler checks whether it has already been **disposed** (e.g., because an outer `<Show>` or `<For>` ran earlier in the same flush and disposed the child's `Owner`). Already-disposed observers are skipped silently, preventing zombie-child crashes on shared signals.
+  - Newly created effects scheduled during an active flush are drained in the same flush cycle respecting `(ownerDepth, creationOrder)` before the flush returns.
 - **Outside a batch (`batchDepth === 0`):** A `signal.set()` that changes value completes push and synchronously flushes all queued terminal observers before `set()` returns.
 - **Initial `effect(fn)` run:**
   - When `batchDepth === 0 && !isFlushing`, `effect(fn)` runs its initial execution synchronously before returning.
@@ -202,17 +210,17 @@ Loom implements a push-pull state machine (`CLEAN`, `CHECK`, `DIRTY`) with versi
 ### 3.1 Forbidden Writes During `computed` Evaluation
 
 Calling `set()` or `update()` on any `Writable<T>` or `Binding<T>` synchronously during `computed` evaluation:
-- Is **rejected before mutating** the target signal (value remains unchanged).
+- Is **rejected before equality checks, `update` callbacks, `binding` setters, or signal mutation** (including equal-value writes such as `sig.set(sig.peek())`; value remains unchanged).
 - Throws `LoomRuntimeError` with code `LOOM_RUNTIME_WRITE_IN_COMPUTED`, including target ID/name, active `computed` ID/name, source location (when available), and a repair suggestion.
 - Applies even inside `untrack(...)` nested within a `computed`.
 
 ### 3.2 Forbidden Synchronous Writes Inside `effect` Bodies
 
 Calling `set()` or `update()` on any `Writable<T>` or `Binding<T>` synchronously during an `effect` body or synchronous cleanup execution:
-- Is **rejected before mutating** the target signal.
+- Is **rejected before equality checks, `update` callbacks, `binding` setters, or signal mutation** (including equal-value writes).
 - Throws `LoomRuntimeError` with code `LOOM_RUNTIME_WRITE_IN_EFFECT`, including target ID/name, active `effect` ID/name, source location, and repair suggestion.
 - **Explicitly permitted:** Asynchronous callbacks/listeners *registered* by an effect (DOM event listeners, timers, `requestAnimationFrame`, observers, `Promise` callbacks, `resource` async completions) run after the effect body exits and may write signals normally.
-- **Internal framework boundary:** Internal `@loom-ui/core` / `@loom-ui/dom` primitives (`<For>` updating per-key row item/index signals and `resource` transitioning internal state) use a non-public internal-write hook scoped exclusively to internal signals; user callbacks invoked during reconciliation (e.g., `<For>`'s `key` function, component setup, `fetcher`) never inherit this privilege.
+- **Internal framework boundary:** Internal `@loom-ui/core` / `@loom-ui/dom` primitives (`<Show>` updating its narrowed value signal, `<For>` updating per-key row item/index signals, and `resource` transitioning internal state) use a non-public internal-write hook scoped exclusively to internal signals; user callbacks invoked during reconciliation (e.g., `<For>`'s `key` function, component setup, `fetcher`) never inherit this privilege.
 
 ### 3.3 Cyclic `computed` Detection
 
@@ -245,12 +253,13 @@ Loom enforces **reactive graph integrity** (blocking signal writes in `computed`
 ### 4.2 Single-Run Components & Explicit Prop Semantics
 
 - Components are ordinary TypeScript functions returning `LoomNode`. Each component executes **once per mounted instance**, wrapped in `untrack(...)` so top-level setup reads never attach to an enclosing control-flow effect.
-- **Props have no hidden getter/proxy transformation:**
+- **Props have no hidden getter/proxy transformation (ordinary user components):**
   - **Ordinary props** (`title: string`, `initial: number`, `onSave: (v: string) => void`) are setup-time values.
   - **Reactive read props** are explicitly typed as `Readable<T>` (`signal`, `computed`, `readonly(sig)`).
   - **Editing authority props** are explicitly typed as `Writable<T>` or `Binding<T>` (or explicit setter callbacks).
   - **Destructuring preserves handles:** `function View({ count }: { count: Readable<number> })` keeps `count` reactive because `count` is the handle itself.
   - **Calling `.get()` once produces a non-reactive snapshot:** Reading `const initial = props.count.get()` at top level of a component body is non-reactive. Use `.peek()` for intentional snapshots; calling `.get()` directly at top level of a component body outside JSX reactive expressions, `computed`, or `effect` emits compiler warning `LOOM_COMPILE_TOP_LEVEL_GET`.
+  - **Built-in control-flow exception:** The three compiler-recognized control-flow primitives `<Show>`, `<For>`, and `<ErrorBoundary>` (§4.3.7–§4.3.9) are transformed by `@loom-ui/compiler` so their reactive/lazy props (`when`, `each`, `fallback`, and non-function JSX `children`) are wrapped in thunks (`() => ...`) automatically; they remain lazy even inside single-run `untrack()`ed components.
 
 ### 4.3 Documented TSX Subset (`@loom-ui/dom`)
 
@@ -271,9 +280,17 @@ Loom enforces **reactive graph integrity** (blocking signal writes in `computed`
 6. **Refs & Fragments:**
    - `ref={(el) => ...}` runs once after element creation.
    - Fragments (`<>...</>`) emit node arrays / `DocumentFragment` without wrapper elements.
-7. **Conditional Branches (`<Show>`, Ternary, Logical-`&&`):**
-   - `<Show when={cond} fallback={fb}>{children}</Show>` (supporting either JSX children or render function `(val: NonNullable<T>) => LoomNode`), JSX ternary `cond ? <A /> : <B />`, and logical-`&&` `cond && <A />` all compile to lazy conditional branches with anchored DOM ranges.
-   - Inactive branches are never instantiated; switching away **immediately disposes** the previous branch's `Owner` scope (cleaning up effects, listeners, subscriptions, and owned `resource`s) and removes its DOM nodes.
+7. **Built-In Control Flow & Conditional Branches (`<Show>`, Ternary, Logical-`&&`):**
+   - `<Show>`, `<For>`, and `<ErrorBoundary>` are compiler-recognized built-in control-flow elements whose reactive/lazy props are thunkified (`() => ...`) by `@loom-ui/compiler`:
+     - `<Show>`: compiles `when` -> `() => expr`, `fallback` -> `() => fallbackExpr`, and non-function JSX `children` -> `() => childrenExpr` (function children stay a function).
+     - `<For>`: compiles `each` -> `() => expr` and `fallback` -> `() => fallbackExpr` (`key` and render-function `children` are already functions).
+     - `<ErrorBoundary>`: compiles non-function JSX `children` -> `() => childrenExpr` (`fallback` is `(error, reset) => LoomNode`).
+     - At runtime in `@loom-ui/dom`, `Show` and `For` also accept `Readable<T>` or `() => T` directly for ergonomic non-compiled usage.
+   - **`<Show when={cond} fallback={fb}>`:**
+     - Supports either JSX children (`<Child />`) or a render function `(value: Readable<NonNullable<T>>) => LoomNode` (consistent with `<For>`'s `Readable<T>` row item).
+     - **Falsy -> truthy / truthy -> falsy:** Switching between falsy and truthy immediately disposes the previous branch's `Owner` scope (cleaning up effects, listeners, subscriptions, and owned `resource`s), removes its DOM nodes, and instantiates the newly active branch inside a fresh `Owner` scope. Inactive branches are never instantiated.
+     - **Truthy -> truthy (`!Object.is(prev, next)` while both are truthy):** Preserves the mounted branch's DOM nodes and `Owner` scope (no dispose/recreate); for render-function children, `<Show>` updates the narrowed `value: Readable<NonNullable<T>>` signal in place via the internal signal write hook so downstream bindings reading `value.get()` update finely without remounting child state.
+   - **JSX ternary (`cond ? <A /> : <B />`) and logical-`&&` (`cond && <A />`):** Compile to lazy anchored conditional branches keyed on truthiness (`Boolean(cond)`) with identical immediate branch disposal semantics.
 8. **Keyed Lists (`<For>`):**
    ```tsx
    <For each={items.get()} key={(item) => item.id} fallback={<Empty />}>
@@ -287,7 +304,7 @@ Loom enforces **reactive graph integrity** (blocking signal writes in `computed`
    - **Duplicate key detection:** If two or more entries yield the same key in one list update, `<For>` emits diagnostic `LOOM_RUNTIME_DUPLICATE_KEY` (with the duplicate key, indices, and list ID) and throws `LoomRuntimeError` (`LOOM_RUNTIME_DUPLICATE_KEY`), leaving previously committed DOM uncorrupted (catchable by `<ErrorBoundary>`).
 9. **Mounting & Error Boundaries:**
    - `mount(render: () => LoomNode, container: Element): DisposeFn` mounts inside a new root `Owner` (running `render` untracked) and returns an idempotent `dispose()` that tears down the owner and removes mounted DOM nodes.
-   - `<ErrorBoundary fallback={(error, reset) => LoomNode}>{children}</ErrorBoundary>` captures synchronous render errors and reactive update errors inside its owned subtree, disposes the failed subtree cleanly, renders `fallback`, and allows recovery via `reset()`.
+   - `<ErrorBoundary fallback={(error, reset) => LoomNode}>{children}</ErrorBoundary>` (with compiler-thunkified JSX `children`) captures synchronous render errors and reactive update errors inside its owned subtree, disposes the failed subtree cleanly, renders `fallback`, and allows recovery via `reset()`.
 
 ### 4.4 Static vs. Runtime Dependencies & Unsupported Syntax
 
@@ -431,6 +448,31 @@ export interface SourceLocation {
   endColumn?: number;
 }
 
+export type LoomCompileCode =
+  | "LOOM_COMPILE_PARSE_ERROR"
+  | "LOOM_COMPILE_UNSUPPORTED_SPREAD"
+  | "LOOM_COMPILE_RAW_HTML_FORBIDDEN"
+  | "LOOM_COMPILE_FOR_MISSING_KEY"
+  | "LOOM_COMPILE_INVALID_BINDING_TARGET"
+  | "LOOM_COMPILE_CONFLICTING_BINDING"
+  | "LOOM_COMPILE_NON_WRITABLE_BINDING"
+  | "LOOM_COMPILE_TOP_LEVEL_GET"
+  | "LOOM_COMPILE_UNSUPPORTED_SYNTAX";
+
+export type LoomRuntimeCode =
+  | "LOOM_RUNTIME_WRITE_IN_COMPUTED"
+  | "LOOM_RUNTIME_WRITE_IN_EFFECT"
+  | "LOOM_RUNTIME_CYCLE"
+  | "LOOM_RUNTIME_READONLY_BINDING"
+  | "LOOM_RUNTIME_DUPLICATE_KEY"
+  | "LOOM_RUNTIME_NO_OWNER"
+  | "LOOM_RUNTIME_DISPOSED_OWNER"
+  | "LOOM_RUNTIME_ASYNC_BATCH"
+  | "LOOM_RUNTIME_EFFECT_ERROR"
+  | "LOOM_RUNTIME_CLEANUP_ERROR";
+
+export type LoomDiagnosticCode = LoomCompileCode | LoomRuntimeCode;
+
 export interface LoomDiagnostic {
   schemaVersion: "1.0.0";
   code: LoomDiagnosticCode;
@@ -442,7 +484,19 @@ export interface LoomDiagnostic {
   suggestion: string;
   details?: Record<string, unknown>;
 }
+
+export class LoomRuntimeError extends Error {
+  override readonly name = "LoomRuntimeError";
+  readonly code: LoomRuntimeCode;
+  readonly diagnostic: LoomDiagnostic;
+
+  constructor(diagnostic: LoomDiagnostic, options?: { cause?: unknown });
+}
 ```
+
+- `LoomRuntimeError` is exported from `@loom-ui/core` and used by all runtime packages (`@loom-ui/core`, `@loom-ui/dom`, `@loom-ui/inspect`).
+- `error.message` includes `[${diagnostic.code}] ${diagnostic.message}`, `error.code === diagnostic.code`, and `error.diagnostic` carries the exact `schemaVersion: "1.0.0"` diagnostic object (`phase: "runtime"`).
+- Constructing or throwing a runtime error via `@loom-ui/core`'s diagnostic emitter automatically notifies any attached runtime diagnostic listener / inspector.
 
 ### 7.2 Stable Diagnostic Codes
 

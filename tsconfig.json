@@ -4,10 +4,22 @@
     "noEmit": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "preserve",
+    "jsxImportSource": "@loom-ui/dom",
     "types": ["node"]
   },
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/dom" },
+    { "path": "./packages/compiler" },
+    { "path": "./packages/inspect" }
+  ],
   "include": [
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "packages/*/test/**/*.ts",
+    "packages/*/test/**/*.tsx",
+    "e2e/**/*.ts"
   ]
 }

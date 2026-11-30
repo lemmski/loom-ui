@@ -15,6 +15,7 @@
   "scripts": {
     "build": "tsc -b packages/core packages/dom packages/compiler packages/inspect",
     "typecheck": "tsc --noEmit",
+    "typecheck:workspaces": "npm run build && tsc --noEmit && npm --workspace=@loom-ui/examples run typecheck && npm --workspace=@loom-ui/benchmarks run typecheck && npm --workspace=@loom-ui/evals run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
