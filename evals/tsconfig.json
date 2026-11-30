@@ -18,6 +18,8 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "tasks/**/*.ts",
+    "tasks/**/*.tsx",
     "test/**/*.ts",
     "test/**/*.tsx"
   ],

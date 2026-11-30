@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Loom UI — Examples</title>
+    <link rel="stylesheet" href="./src/shared/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./index.html">
+        <span>Loom UI</span>
+        <span class="brand-badge">Examples</span>
+      </a>
+      <nav class="nav-links" aria-label="Examples navigation">
+        <a class="nav-link" href="./profile-editor.html">Profile Editor</a>
+        <a class="nav-link" href="./data-grid.html">Keyed Data Grid</a>
+        <a class="nav-link" href="./async-search.html">Async Search</a>
+      </nav>
+    </header>
+    <main class="page">
+      <section class="page-header">
+        <h1>Loom UI Interactive Examples</h1>
+        <p>
+          Three standalone applications compiled with <code>@loom-ui/compiler</code> targeting
+          fine-grained signals, explicit two-way bindings, keyed DOM reconciliation, and async
+          <code>resource()</code> cancellation.
+        </p>
+      </section>
+      <div class="grid-3">
+        <article class="card">
+          <h2 class="card-title">1. Profile Editor</h2>
+          <p class="field-hint" style="margin-bottom: 14px">
+            Writable text, textarea, select, checkbox, explicit <code>binding()</code> adapter,
+            numeric draft parsing/validation, native &amp; programmatic reset, safe HTML escaping,
+            and conditional <code>&lt;Show&gt;</code> disposal.
+          </p>
+          <a class="nav-link active" href="./profile-editor.html">Open Profile Editor →</a>
+        </article>
+        <article class="card">
+          <h2 class="card-title">2. Keyed Data Grid</h2>
+          <p class="field-hint" style="margin-bottom: 14px">
+            Keyed <code>&lt;For&gt;</code> list with LIS minimal-move reordering preserving row DOM
+            identity, owned child state &amp; keyboard focus, sparse updates, in-place key
+            replacement, and zero-leak disposal.
+          </p>
+          <a class="nav-link active" href="./data-grid.html">Open Keyed Data Grid →</a>
+        </article>
+        <article class="card">
+          <h2 class="card-title">3. Async Search</h2>
+          <p class="field-hint" style="margin-bottom: 14px">
+            <code>resource()</code> with programmable latency, out-of-order stale success &amp;
+            error rejection, visible <code>AbortController</code> cancellation count,
+            <code>retainPreviousData</code> toggle, and mid-flight unmount safety.
+          </p>
+          <a class="nav-link active" href="./async-search.html">Open Async Search →</a>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>
