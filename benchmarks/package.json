@@ -6,6 +6,7 @@
   "dependencies": {
     "@loom-ui/core": "0.1.0",
     "@loom-ui/dom": "0.1.0",
+    "@loom-ui/solid": "0.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "solid-js": "1.9.20"
@@ -25,10 +26,11 @@
   },
   "scripts": {
     "build:loom": "vite build --config apps/loom/vite.config.ts",
+    "build:solid-loom": "vite build --config apps/solid-loom/vite.config.ts",
     "build:react": "vite build --config apps/react/vite.config.ts",
     "build:solid": "vite build --config apps/solid/vite.config.ts",
-    "build": "npm run build:loom && npm run build:react && npm run build:solid",
+    "build": "npm run build:loom && npm run build:solid-loom && npm run build:react && npm run build:solid",
     "bench": "tsx src/run.ts",
-    "typecheck": "tsc --noEmit && tsc -p apps/loom/tsconfig.json --noEmit && tsc -p apps/react/tsconfig.json --noEmit && tsc -p apps/solid/tsconfig.json --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p apps/loom/tsconfig.json --noEmit && tsc -p apps/solid-loom/tsconfig.json --noEmit && tsc -p apps/react/tsconfig.json --noEmit && tsc -p apps/solid/tsconfig.json --noEmit"
   }
 }

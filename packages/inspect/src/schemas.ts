@@ -9,6 +9,7 @@
 import type { LoomDiagnostic, SourceLocation } from "@loom-ui/core";
 import type { DevNodeKind, RuntimeStats } from "@loom-ui/core/internal";
 import type { CompiledBindingRecord, CompiledTemplateRecord } from "@loom-ui/compiler";
+import type { SolidAnalyzedNodeRecord } from "@loom-ui/solid/analyzer";
 import type { ValueTypeTag } from "./value-format.js";
 
 export const LOOM_INSPECT_SCHEMA_VERSION = "1.0.0" as const;
@@ -115,6 +116,8 @@ export interface TraceEvent {
   prevValuePreview?: string;
 }
 
+export type StaticCheckFramework = "loom" | "solid" | "auto";
+
 export interface StaticCheckSummary {
   errors: number;
   warnings: number;
@@ -124,10 +127,11 @@ export interface StaticCheckSummary {
 export interface StaticCheckReport {
   schemaVersion: typeof LOOM_INSPECT_SCHEMA_VERSION;
   command: "check";
+  framework?: StaticCheckFramework;
   filesChecked: number;
   summary: StaticCheckSummary;
   diagnostics: LoomDiagnostic[];
-  bindings: CompiledBindingRecord[];
+  bindings: Array<CompiledBindingRecord | SolidAnalyzedNodeRecord>;
   templates: CompiledTemplateRecord[];
 }
 

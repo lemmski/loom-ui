@@ -18,7 +18,7 @@ export interface StaticBenchServer {
 }
 
 /**
- * Serves `benchmarks/dist/{loom,react,solid}` over loopback HTTP for Playwright runs.
+ * Serves `benchmarks/dist/{loom,solid-loom,solid,react}` over loopback HTTP for Playwright runs.
  */
 export async function startStaticBenchServer(
   distRoot: string

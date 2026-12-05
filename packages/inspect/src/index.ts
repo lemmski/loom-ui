@@ -44,6 +44,7 @@ export {
   type LoomInspector,
   type SliceDirection,
   type SliceQueryOptions,
+  type StaticCheckFramework,
   type StaticCheckReport,
   type StaticCheckSummary,
   type TraceEvent,

@@ -123,7 +123,7 @@ export function formatFormSummary(
 }
 
 export interface BenchWindowHandle {
-  readonly framework: "loom" | "react" | "solid";
+  readonly framework: "loom" | "solid-loom" | "solid" | "react";
   readonly readyAt: number;
   mount: (container?: HTMLElement) => void;
   unmount: () => void;

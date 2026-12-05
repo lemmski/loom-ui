@@ -1,0 +1,21 @@
+{
+  "name": "@loom-ui/examples-solid",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@loom-ui/solid": "0.1.0",
+    "solid-js": "1.9.20"
+  },
+  "devDependencies": {
+    "@loom-ui/inspect": "0.1.0",
+    "vite": "8.4.0",
+    "vite-plugin-solid": "2.11.17"
+  },
+  "scripts": {
+    "dev": "vite --port 4174",
+    "build": "vite build",
+    "preview": "vite preview --port 4174",
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -23,6 +23,7 @@ import {
   type EffectRunEndEvent,
   type LoomDevHooks,
   type ResourceStateEvent,
+  type RuntimeStats,
   type SignalWriteEvent,
 } from "@loom-ui/core/internal";
 import { TraceRingBuffer } from "./ring-buffer.js";
@@ -198,15 +199,23 @@ function sortEdgesDeterministic(list: InspectEdge[]): InspectEdge[] {
   });
 }
 
+export interface InspectorRuntimeAdapter {
+  /** Installs `LoomDevHooks` on the target runtime and returns a cleanup function. */
+  attachHooks(hooks: LoomDevHooks): () => void;
+  /** Subscribes to structured runtime diagnostics and returns an unsubscribe function. */
+  subscribeDiagnostics(listener: (diagnostic: LoomDiagnostic) => void): () => void;
+  /** Returns current live runtime statistics for `status()` and `graph()`. */
+  getStats(): RuntimeStats;
+}
+
 /**
- * Attaches a live `@loom-ui/inspect` inspector to `@loom-ui/core/internal`.
- *
- * Defaults:
- * - `maxTraceEvents`: `500`
- * - `captureValues`: `false` (never stores raw values — only `valueType` tags)
- * - `exposeGlobal`: `true` (exposes `globalThis.__LOOM_INSPECT__`)
+ * Creates a live `@loom-ui/inspect` inspector backed by an explicit runtime adapter
+ * (used by both Loom's `@loom-ui/core/internal` and SolidJS's `@loom-ui/solid/internal`).
  */
-export function attachInspector(options?: InspectorOptions): LoomInspector {
+export function createInspectorWithAdapter(
+  adapter: InspectorRuntimeAdapter,
+  options?: InspectorOptions
+): LoomInspector {
   const maxTraceEvents = options?.maxTraceEvents ?? DEFAULT_MAX_TRACE_EVENTS;
   const captureValues = options?.captureValues ?? false;
   const exposeGlobal = options?.exposeGlobal ?? true;
@@ -1067,8 +1076,8 @@ export function attachInspector(options?: InspectorOptions): LoomInspector {
     },
   };
 
-  setDevHooks(hooks);
-  const unsubscribeDiagnostics = onRuntimeDiagnostic(recordDiagnostic);
+  const detachHooks = adapter.attachHooks(hooks);
+  const unsubscribeDiagnostics = adapter.subscribeDiagnostics(recordDiagnostic);
 
   // ---- Query implementations ----
 
@@ -1154,7 +1163,7 @@ export function attachInspector(options?: InspectorOptions): LoomInspector {
       schemaVersion: LOOM_INSPECT_SCHEMA_VERSION,
       command: "graph",
       timestamp: Date.now(),
-      stats: getRuntimeStats(),
+      stats: adapter.getStats(),
       nodes: sortNodesDeterministic(selectedNodes),
       edges: collectInducedEdges(selectedIds),
     };
@@ -1989,7 +1998,7 @@ export function attachInspector(options?: InspectorOptions): LoomInspector {
     totalEvents: traceBuffer.totalEvents,
     droppedEvents: traceBuffer.droppedEvents,
     diagnosticCount: recordedDiagnostics.length,
-    stats: getRuntimeStats(),
+    stats: adapter.getStats(),
   });
 
   const handleRequest = (request: InspectRequest): InspectResponseData => {
@@ -2120,9 +2129,7 @@ export function attachInspector(options?: InspectorOptions): LoomInspector {
       if (!isAttached) return;
       isAttached = false;
       unsubscribeDiagnostics();
-      if (getDevHooks() === hooks) {
-        setDevHooks(null);
-      }
+      detachHooks();
       if (exposeGlobal && globalThis.__LOOM_INSPECT__ === inspector) {
         delete globalThis.__LOOM_INSPECT__;
       }
@@ -2134,4 +2141,34 @@ export function attachInspector(options?: InspectorOptions): LoomInspector {
   }
 
   return inspector;
+}
+
+/**
+ * Attaches a live `@loom-ui/inspect` inspector to `@loom-ui/core/internal`.
+ *
+ * Defaults:
+ * - `maxTraceEvents`: `500`
+ * - `captureValues`: `false` (never stores raw values — only `valueType` tags)
+ * - `exposeGlobal`: `true` (exposes `globalThis.__LOOM_INSPECT__`)
+ */
+export function attachInspector(options?: InspectorOptions): LoomInspector {
+  return createInspectorWithAdapter(
+    {
+      attachHooks(hooks) {
+        setDevHooks(hooks);
+        return () => {
+          if (getDevHooks() === hooks) {
+            setDevHooks(null);
+          }
+        };
+      },
+      subscribeDiagnostics(listener) {
+        return onRuntimeDiagnostic(listener);
+      },
+      getStats() {
+        return getRuntimeStats();
+      },
+    },
+    options
+  );
 }

@@ -3,7 +3,7 @@
  * `loom-inspect` CLI — Offline static compiler checking and live dev-server inspection.
  *
  * Commands:
- *   loom-inspect check <paths...> [--json] [--root <dir>]
+ *   loom-inspect check <paths...> [--framework loom|solid|auto] [--json] [--root <dir>]
  *   loom-inspect live --server <url> status [--json]
  *   loom-inspect live --server <url> graph [--include-disposed] [--json]
  *   loom-inspect live --server <url> slice --node <id> [--direction upstream|downstream|both] [--depth <N>] [--json]
@@ -25,10 +25,11 @@ import {
   type InspectorStatusReport,
   type InspectRequest,
   type SliceDirection,
+  type StaticCheckFramework,
   type StaticCheckReport,
   type TraceReport,
 } from "./schemas.js";
-import { runStaticCheck } from "./static-check.js";
+import { detectFileFramework, runStaticCheck } from "./static-check.js";
 
 export interface CliIO {
   stdout(line: string): void;
@@ -49,7 +50,7 @@ const DEFAULT_IO: CliIO = {
 const USAGE_TEXT = `loom-inspect (schemaVersion ${LOOM_INSPECT_SCHEMA_VERSION})
 
 Usage:
-  loom-inspect check <paths...> [--json] [--root <dir>]
+  loom-inspect check <paths...> [--framework loom|solid|auto] [--json] [--root <dir>]
   loom-inspect live --server <url> status [--json]
   loom-inspect live --server <url> graph [--include-disposed] [--json]
   loom-inspect live --server <url> slice --node <id> [--direction upstream|downstream|both] [--depth <N>] [--json]
@@ -64,6 +65,7 @@ interface ParsedTokens {
 
 const VALUE_FLAGS = new Set([
   "root",
+  "framework",
   "server",
   "node",
   "direction",
@@ -176,8 +178,9 @@ export function normalizeInspectEndpoint(serverUrl: string): string {
 
 export function formatStaticCheckHuman(report: StaticCheckReport): string {
   const lines: string[] = [];
+  const fwPart = report.framework ? `, framework=${report.framework}` : "";
   lines.push(
-    `Loom static check (schema ${report.schemaVersion}): checked ${report.filesChecked} file(s) — ${report.summary.errors} error(s), ${report.summary.warnings} warning(s), ${report.summary.info} info; ${report.bindings.length} binding(s), ${report.templates.length} template(s).`
+    `Loom static check (schema ${report.schemaVersion}${fwPart}): checked ${report.filesChecked} file(s) — ${report.summary.errors} error(s), ${report.summary.warnings} warning(s), ${report.summary.info} info; ${report.bindings.length} binding(s), ${report.templates.length} template(s).`
   );
   for (const diag of report.diagnostics) {
     const loc = diag.location
@@ -613,8 +616,24 @@ export async function runCli(argv: readonly string[], io: CliIO = DEFAULT_IO): P
     }
 
     const rootDir = getStringFlag(flags, "root");
+    const rawFramework = getStringFlag(flags, "framework");
+    let framework: StaticCheckFramework = "loom";
+    if (rawFramework !== undefined) {
+      if (rawFramework !== "loom" && rawFramework !== "solid" && rawFramework !== "auto") {
+        emitError(
+          io,
+          asJson,
+          "LOOM_INSPECT_INVALID_ARGS",
+          `Invalid --framework "${rawFramework}". Expected "loom", "solid", or "auto".`
+        );
+        return 1;
+      }
+      framework = rawFramework;
+    }
+
     try {
       const report = runStaticCheck(targetPaths, {
+        framework,
         ...(rootDir !== undefined ? { rootDir } : {}),
         ...(io.cwd !== undefined ? { cwd: io.cwd } : {}),
       });
@@ -674,5 +693,10 @@ if (isMainModule()) {
     });
 }
 
-export { collectSourceFiles, runStaticCheck, type StaticCheckOptions } from "./static-check.js";
-export type { InspectorStatusReport };
+export {
+  collectSourceFiles,
+  detectFileFramework,
+  runStaticCheck,
+  type StaticCheckOptions,
+} from "./static-check.js";
+export type { InspectorStatusReport, StaticCheckFramework };

@@ -7,6 +7,7 @@ export {
   type LoomDiagnostic,
   type LoomDiagnosticCode,
   type LoomRuntimeCode,
+  type LoomSolidCompileCode,
   type SourceLocation,
 } from "./diagnostics.js";
 

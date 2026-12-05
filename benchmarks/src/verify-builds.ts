@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
-export type FrameworkId = "loom" | "react" | "solid";
+export type FrameworkId = "loom" | "solid-loom" | "solid" | "react";
 
 export interface AssetSize {
   readonly file: string;
@@ -33,6 +33,11 @@ export interface BuildVerificationReport {
     readonly forbiddenTokensFound: readonly string[];
     readonly bundleFile: string;
   };
+  readonly solidLoomProdStrippedVerified: boolean;
+  readonly solidLoomProdEvidence: {
+    readonly forbiddenTokensFound: readonly string[];
+    readonly bundleFile: string;
+  };
   readonly solidProdVerified: boolean;
   readonly solidBundleFile: string;
 }
@@ -51,7 +56,7 @@ export function inspectBundlesAndVerifyBuilds(distRoot: string): {
   bundles: Record<FrameworkId, FrameworkBundleMetrics>;
   verification: BuildVerificationReport;
 } {
-  const frameworks: FrameworkId[] = ["loom", "react", "solid"];
+  const frameworks: FrameworkId[] = ["loom", "solid-loom", "solid", "react"];
   const bundles = {} as Record<FrameworkId, FrameworkBundleMetrics>;
   const jsContents = {} as Record<FrameworkId, { file: string; code: string }>;
 
@@ -143,7 +148,35 @@ export function inspectBundlesAndVerifyBuilds(distRoot: string): {
     );
   }
 
-  // 3. Verify SolidJS production bundle exists and is non-empty
+  // 3. Verify solid-loom production bundle exists and stripped ALL dev guards, hooks & inspector references
+  const solidLoomCode = jsContents["solid-loom"].code;
+  if (solidLoomCode.length <= 500) {
+    throw new Error(
+      `SolidJS + @loom-ui/solid production bundle verification FAILED: bundle unexpectedly small.`
+    );
+  }
+  const forbiddenSolidLoomTokens = [
+    "@loom-ui/inspect",
+    "__LOOM_INSPECT__",
+    "installSolidNativeHooks",
+    "LOOM_RUNTIME_WRITE_IN_COMPUTED",
+    "LOOM_RUNTIME_WRITE_IN_EFFECT",
+    "compilerId:",
+    "c:apps/",
+    "c:src/",
+  ];
+  const solidLoomForbiddenFound = forbiddenSolidLoomTokens.filter((tok) =>
+    solidLoomCode.includes(tok)
+  );
+  const solidLoomProdStrippedVerified = solidLoomForbiddenFound.length === 0;
+
+  if (!solidLoomProdStrippedVerified) {
+    throw new Error(
+      `SolidJS + @loom-ui/solid production stripping verification FAILED: found forbidden dev tokens [${solidLoomForbiddenFound.join(", ")}] in ${jsContents["solid-loom"].file}`
+    );
+  }
+
+  // 4. Verify bare SolidJS production bundle exists and is non-empty
   const solidProdVerified = jsContents.solid.code.length > 500;
   if (!solidProdVerified) {
     throw new Error(`SolidJS production bundle verification FAILED: bundle unexpectedly small.`);
@@ -162,6 +195,11 @@ export function inspectBundlesAndVerifyBuilds(distRoot: string): {
       loomProdEvidence: {
         forbiddenTokensFound,
         bundleFile: jsContents.loom.file,
+      },
+      solidLoomProdStrippedVerified,
+      solidLoomProdEvidence: {
+        forbiddenTokensFound: solidLoomForbiddenFound,
+        bundleFile: jsContents["solid-loom"].file,
       },
       solidProdVerified,
       solidBundleFile: jsContents.solid.file,

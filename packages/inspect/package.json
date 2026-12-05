@@ -15,6 +15,10 @@
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
     },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js"
+    },
     "./cli": {
       "types": "./dist/cli.d.ts",
       "import": "./dist/cli.js"
@@ -22,7 +26,8 @@
   },
   "dependencies": {
     "@loom-ui/compiler": "0.1.0",
-    "@loom-ui/core": "0.1.0"
+    "@loom-ui/core": "0.1.0",
+    "@loom-ui/solid": "0.1.0"
   },
   "scripts": {
     "build": "tsc -b",

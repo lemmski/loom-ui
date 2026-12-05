@@ -24,6 +24,18 @@ export type LoomCompileCode =
   | "LOOM_COMPILE_TOP_LEVEL_GET"
   | "LOOM_COMPILE_UNSUPPORTED_SYNTAX";
 
+export type LoomSolidCompileCode =
+  | "LOOM_SOLID_PARSE_ERROR"
+  | "LOOM_SOLID_DESTRUCTURED_PROPS"
+  | "LOOM_SOLID_TOP_LEVEL_READ"
+  | "LOOM_SOLID_RAW_HTML_FORBIDDEN"
+  | "LOOM_SOLID_ARRAY_MAP_IN_JSX"
+  | "LOOM_SOLID_WRITE_IN_MEMO"
+  | "LOOM_SOLID_ASYNC_EFFECT"
+  | "LOOM_SOLID_INVALID_BINDING_TARGET"
+  | "LOOM_SOLID_CONFLICTING_BINDING"
+  | "LOOM_SOLID_NON_WRITABLE_BINDING";
+
 export type LoomRuntimeCode =
   | "LOOM_RUNTIME_WRITE_IN_COMPUTED"
   | "LOOM_RUNTIME_WRITE_IN_EFFECT"
@@ -36,7 +48,7 @@ export type LoomRuntimeCode =
   | "LOOM_RUNTIME_EFFECT_ERROR"
   | "LOOM_RUNTIME_CLEANUP_ERROR";
 
-export type LoomDiagnosticCode = LoomCompileCode | LoomRuntimeCode;
+export type LoomDiagnosticCode = LoomCompileCode | LoomSolidCompileCode | LoomRuntimeCode;
 
 export interface LoomDiagnostic {
   schemaVersion: typeof LOOM_SCHEMA_VERSION;

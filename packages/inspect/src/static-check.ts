@@ -1,8 +1,9 @@
 /**
- * Offline static compiler checker for `loom-inspect check`.
+ * Offline static compiler/analyzer checker for `loom-inspect check`.
  *
- * Node-only module: uses `node:fs`, `node:path`, and `@loom-ui/compiler`.
- * Never imported by the browser-safe `@loom-ui/inspect` or `@loom-ui/inspect/browser` entrypoints.
+ * Node-only module: uses `node:fs`, `node:path`, `@loom-ui/compiler`, and `@loom-ui/solid/analyzer`.
+ * Never imported by the browser-safe `@loom-ui/inspect`, `@loom-ui/inspect/browser`, or
+ * `@loom-ui/inspect/solid` entrypoints.
  */
 
 import fs from "node:fs";
@@ -14,12 +15,46 @@ import {
   type CompiledTemplateRecord,
 } from "@loom-ui/compiler";
 import {
+  analyzeSolidSource,
+  type SolidAnalyzedNodeRecord,
+} from "@loom-ui/solid/analyzer";
+import {
   LOOM_INSPECT_SCHEMA_VERSION,
+  type StaticCheckFramework,
   type StaticCheckReport,
 } from "./schemas.js";
 
 const IGNORED_DIRS = new Set(["node_modules", "dist", ".git"]);
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".jsx"]);
+
+const SOLID_IMPORT_FROM_RE =
+  /(?:^|[\r\n;])\s*(?:import|export)\s+[^;]*?\bfrom\s*["'](?:solid-js(?:\/[^"']*)?|@loom-ui\/solid(?:\/[^"']*)?)["']/;
+const SOLID_SIDE_EFFECT_IMPORT_RE =
+  /(?:^|[\r\n;])\s*import\s*["'](?:solid-js(?:\/[^"']*)?|@loom-ui\/solid(?:\/[^"']*)?)["']/;
+const SOLID_DYNAMIC_IMPORT_RE =
+  /\bimport\s*\(\s*["'](?:solid-js(?:\/[^"']*)?|@loom-ui\/solid(?:\/[^"']*)?)["']\s*\)/;
+
+function stripCommentsForImportScan(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:\\])\/\/[^\r\n]*/g, "$1");
+}
+
+/**
+ * Inspects a source file's imports to classify it as `"solid"` (imports from
+ * `solid-js` or `@loom-ui/solid`) or `"loom"` otherwise.
+ */
+export function detectFileFramework(source: string): "loom" | "solid" {
+  const cleaned = stripCommentsForImportScan(source);
+  if (
+    SOLID_IMPORT_FROM_RE.test(cleaned) ||
+    SOLID_SIDE_EFFECT_IMPORT_RE.test(cleaned) ||
+    SOLID_DYNAMIC_IMPORT_RE.test(cleaned)
+  ) {
+    return "solid";
+  }
+  return "loom";
+}
 
 function isCheckableSourceFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
@@ -85,10 +120,17 @@ export function collectSourceFiles(inputPaths: readonly string[], cwd: string = 
 export interface StaticCheckOptions {
   rootDir?: string;
   cwd?: string;
+  /**
+   * Static checker mode:
+   * - `"loom"` (default): runs `@loom-ui/compiler` on all files (100% backwards-compatible).
+   * - `"solid"`: runs `analyzeSolidSource` from `@loom-ui/solid/analyzer` on all files.
+   * - `"auto"`: inspects each file's imports (`solid-js` or `@loom-ui/solid` -> Solid analyzer; otherwise Loom compiler).
+   */
+  framework?: StaticCheckFramework;
 }
 
 /**
- * Runs `@loom-ui/compiler` offline across all discovered files in `inputPaths`
+ * Runs offline static checking across all discovered files in `inputPaths`
  * and returns a versioned `StaticCheckReport` (`schemaVersion: "1.0.0"`).
  */
 export function runStaticCheck(
@@ -99,23 +141,38 @@ export function runStaticCheck(
   const rootDir = options?.rootDir
     ? path.resolve(cwd, options.rootDir)
     : cwd;
+  const framework: StaticCheckFramework = options?.framework ?? "loom";
 
   const files = collectSourceFiles(inputPaths, cwd);
   const diagnostics: LoomDiagnostic[] = [];
-  const bindings: CompiledBindingRecord[] = [];
+  const bindings: Array<CompiledBindingRecord | SolidAnalyzedNodeRecord> = [];
   const templates: CompiledTemplateRecord[] = [];
 
   for (const filePath of files) {
     const source = fs.readFileSync(filePath, "utf8");
-    const result = compileLoom(source, {
-      filename: filePath,
-      rootDir,
-      dev: true,
-      sourceMaps: false,
-    });
-    diagnostics.push(...result.diagnostics);
-    bindings.push(...result.bindings);
-    templates.push(...result.templates);
+    const targetFramework: "loom" | "solid" =
+      framework === "auto" ? detectFileFramework(source) : framework;
+
+    if (targetFramework === "solid") {
+      const result = analyzeSolidSource(source, {
+        filename: filePath,
+        rootDir,
+        instrument: false,
+        sourceMaps: false,
+      });
+      diagnostics.push(...result.diagnostics);
+      bindings.push(...result.bindings);
+    } else {
+      const result = compileLoom(source, {
+        filename: filePath,
+        rootDir,
+        dev: true,
+        sourceMaps: false,
+      });
+      diagnostics.push(...result.diagnostics);
+      bindings.push(...result.bindings);
+      templates.push(...result.templates);
+    }
   }
 
   let errors = 0;
@@ -130,6 +187,7 @@ export function runStaticCheck(
   return {
     schemaVersion: LOOM_INSPECT_SCHEMA_VERSION,
     command: "check",
+    framework,
     filesChecked: files.length,
     summary: { errors, warnings, info },
     diagnostics,
